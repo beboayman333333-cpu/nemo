@@ -10,6 +10,7 @@
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
   <style>
     :root {
       --bg-alabaster: #FAF7F2;
@@ -294,7 +295,7 @@
 <body class="antialiased">
 
   <!-- Top Navigation -->
-  <header class="sticky top-0 z-40 bg-[#FAF7F2]/95 backdrop-blur-md border-b border-[#E8DFD1]">
+  <header id="mainHeader" class="sticky top-0 z-40 bg-[#FAF7F2]/95 backdrop-blur-md border-b border-[#E8DFD1]">
     <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
       <div class="flex items-center gap-2.5 shrink-0">
         <div class="w-9 h-9 rounded-full bg-[#1F1A17] text-[#DFC07A] flex items-center justify-center font-editorial text-xl font-bold shadow-sm font-num">N</div>
@@ -325,6 +326,45 @@
       </div>
     </div>
   </header>
+
+  <!-- ==================== GUEST LIVE INVITATION VIEW (?invite=slug) ==================== -->
+  <section id="view-guest" class="hidden min-h-screen w-full relative">
+    <div id="guestLoading" class="min-h-screen flex flex-col items-center justify-center px-6 text-center bg-[#FAF7F2]">
+      <div class="w-14 h-14 rounded-full border-4 border-[#EFE4CE] border-t-[#B89146] animate-spin mb-4"></div>
+      <p class="font-editorial text-2xl font-bold text-[#1F1A17]">جاري تجهيز الدعوة...</p>
+      <p class="text-xs text-[#6B615A] mt-1">لحظات وهتفتحلك الدعوة بالكامل</p>
+    </div>
+    <div id="guestError" class="hidden min-h-screen flex flex-col items-center justify-center px-6 text-center bg-[#FAF7F2]">
+      <div class="max-w-md bg-white rounded-3xl p-8 border border-[#E5D8C5] shadow-lg space-y-4">
+        <div class="w-14 h-14 mx-auto rounded-full bg-[#FCE8E6] text-[#9E3B3B] flex items-center justify-center text-2xl font-bold">!</div>
+        <h2 class="font-editorial text-2xl font-bold text-[#1F1A17]">تعذّر العثور على هذه الدعوة</h2>
+        <p id="guestErrorText" class="text-sm text-[#6B615A]">تأكد من صحة الرابط أو تواصل مع العرسان لإعادة إرسال الرابط الصحيح.</p>
+        <button id="btnGuestGoHome" type="button" class="px-6 py-2.5 rounded-xl bg-[#1F1A17] hover:bg-[#332B26] text-white text-sm font-bold transition">الذهاب لموقع Nemo</button>
+      </div>
+    </div>
+    <div id="guestStage" class="hidden min-h-screen w-full flex flex-col items-center justify-start relative">
+      <!-- Guest Envelope Overlay -->
+      <div id="guestEnvelope" class="fixed inset-0 z-40 flex flex-col items-center justify-center p-6 text-center transition-opacity duration-700" style="background:linear-gradient(155deg,#1C1714,#2F2620,#171310);color:#FAF7F2;">
+        <p id="guestEnvType" class="text-xs tracking-widest uppercase text-[#DFC07A] font-bold mb-2">دعوة خاصة</p>
+        <h1 id="guestEnvNames" class="font-editorial text-4xl sm:text-5xl font-bold text-white mb-2"></h1>
+        <p id="guestEnvDate" class="text-sm text-[#E7D8BE] font-num mb-8"></p>
+        <button id="btnOpenGuestEnvelope" type="button" class="wax-seal w-24 h-24 rounded-full text-white font-editorial text-xl font-bold flex flex-col items-center justify-center cursor-pointer transition hover:scale-105 active:scale-95">
+          <span>افتح</span>
+          <span class="text-[11px] font-normal">الدعوة</span>
+        </button>
+        <p class="text-[11px] text-[#CFC1AC] mt-6">اضغط على الختم الذهبي لفتح الدعوة وتشغيل الأغنية</p>
+      </div>
+
+      <!-- Floating Music Control -->
+      <button id="btnGuestMusic" type="button" class="hidden fixed top-4 left-4 z-30 px-3.5 py-2 rounded-full bg-[#1F1A17]/85 backdrop-blur-md text-[#DFC07A] border border-[#DFC07A]/40 text-xs font-bold shadow-lg flex items-center gap-1.5 transition hover:scale-105">
+        <span id="guestMusicIcon">♫</span>
+        <span id="guestMusicLabel">تشغيل الأغنية</span>
+      </button>
+
+      <!-- Full Invitation Body -->
+      <div id="guestInviteContainer" class="w-full max-w-[460px] min-h-screen shadow-2xl relative"></div>
+    </div>
+  </section>
 
   <!-- ==================== VIEW 1: STOREFRONT ==================== -->
   <main id="view-storefront" class="block">
@@ -566,7 +606,11 @@
         <p class="text-sm text-[#6B615A] mt-1">أي تعديل بتكتبه هنا بيظهر فوراً في المعاينة، وتقدر تحمل ملف HTML جاهز ومستقل تبعته أو ترفعه للعميل مباشرة.</p>
       </div>
       <div class="flex flex-wrap gap-2">
-        <button id="btnDownloadInviteHtml" type="button" class="px-5 py-2.5 rounded-xl bg-[#1F1A17] hover:bg-[#332B26] text-white text-xs sm:text-sm font-bold transition shadow-sm flex items-center gap-2">
+        <button id="btnPublishOnline" type="button" class="px-5 py-2.5 rounded-xl bg-[#1B4332] hover:bg-[#143326] text-white text-xs sm:text-sm font-bold transition shadow-md flex items-center gap-2">
+          <i data-lucide="globe" class="w-4 h-4 text-[#DFC07A]"></i>
+          <span id="btnPublishOnlineLabel">نشر الدعوة أونلاين فوراً 🚀</span>
+        </button>
+        <button id="btnDownloadInviteHtml" type="button" class="px-4 py-2.5 rounded-xl bg-[#1F1A17] hover:bg-[#332B26] text-white text-xs sm:text-sm font-bold transition shadow-sm flex items-center gap-2">
           <i data-lucide="download" class="w-4 h-4 text-[#DFC07A]"></i>
           <span>تحميل ملف الدعوة الجاهز (HTML)</span>
         </button>
@@ -580,6 +624,42 @@
     <div class="grid lg:grid-cols-12 gap-8 items-start">
       <!-- Editor Form -->
       <div class="lg:col-span-7 bg-white rounded-3xl p-6 border border-[#E5D8C5] shadow-sm space-y-5">
+        <!-- Online Publish Bar -->
+        <div class="rounded-2xl bg-[#F4F9F6] border border-[#C6DFD2] p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-[#1B4332]"></span>
+              <span class="text-xs font-extrabold text-[#1B4332]">النشر الأونلاين الفوري (مربوط بـ Supabase)</span>
+            </div>
+            <span class="text-[11px] text-[#4A6B5D] font-num">?invite=your-slug</span>
+          </div>
+          <div class="grid sm:grid-cols-12 gap-2.5 items-end">
+            <div class="sm:col-span-8">
+              <label for="bSlug" class="block text-[11px] font-bold text-[#3D5A4E] mb-1">اسم رابط الدعوة بالإنجليزي (اختياري — بيتعمل تلقائي لو سبته فاضي)</label>
+              <input id="bSlug" type="text" dir="ltr" placeholder="youssef-salma-2027" class="w-full rounded-xl border border-[#C6DFD2] bg-white px-3.5 py-2 text-sm font-num text-left focus:outline-none focus:border-[#1B4332]" />
+            </div>
+            <div class="sm:col-span-4">
+              <button id="btnPublishOnlineInline" type="button" class="w-full py-2.5 px-3 rounded-xl bg-[#1B4332] hover:bg-[#143326] text-white text-xs font-bold transition shadow-sm">
+                انشر وطلّع اللينك 🚀
+              </button>
+            </div>
+          </div>
+          <div id="publishedResultBox" class="hidden rounded-xl bg-white border border-[#1B4332]/25 p-3.5 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-extrabold text-[#1B4332]">✅ الدعوة بقت أونلاين وجاهزة للإرسال!</span>
+              <span id="publishedTimeBadge" class="text-[10px] text-[#6B615A] font-num"></span>
+            </div>
+            <div class="flex items-center gap-2 bg-[#FAF7F2] border border-[#E5D8C5] rounded-lg px-3 py-2">
+              <input id="publishedLinkInput" type="text" readonly dir="ltr" class="w-full bg-transparent text-xs font-num text-[#1F1A17] focus:outline-none" />
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button id="btnCopyPublishedLink" type="button" class="px-3.5 py-1.5 rounded-lg bg-[#1F1A17] hover:bg-[#332B26] text-white text-xs font-bold transition">نسخ الرابط</button>
+              <a id="btnOpenPublishedLink" href="#" target="_blank" rel="noopener noreferrer" class="px-3.5 py-1.5 rounded-lg bg-[#EFE4CE] hover:bg-[#E4D1AC] text-[#1F1A17] text-xs font-bold transition">فتح الدعوة الآن ↗</a>
+              <button id="btnSharePublishedWa" type="button" class="px-3.5 py-1.5 rounded-lg bg-[#1B4332] hover:bg-[#143326] text-white text-xs font-bold transition">إرسال على واتساب</button>
+            </div>
+          </div>
+        </div>
+
         <div class="grid sm:grid-cols-2 gap-4">
           <div>
             <label for="bTemplate" class="block text-xs font-bold text-[#5C5149] mb-1.5">اختار القالب</label>
@@ -590,7 +670,7 @@
             <select id="bEventType" class="w-full rounded-xl border border-[#DFD4C4] bg-[#FAF7F2] px-3.5 py-2.5 text-sm font-semibold focus:outline-none focus:border-[#B89146]">
               <option value="حفل زفاف">حفل زفاف</option>
               <option value="حفل خطوبة">حفل خطوبة</option>
-              <option value="عقد قران">عقد قران (كتب كتاب)</option>
+              <option value="حفل إكليل">حفل إكليل</option>
               <option value="ليلة حنة">ليلة حنة</option>
             </select>
           </div>
@@ -739,7 +819,7 @@
         </div>
 
         <div class="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-[#F0E7DA]">
-          <p class="text-xs text-[#6B615A]">نصيحة: بعد تحميل ملف الـ HTML تقدر ترفعه مجاناً في ثواني على Netlify Drop وتبعت اللينك للعميل.</p>
+          <p class="text-xs text-[#6B615A]">نصيحة: اضغط «نشر الدعوة أونلاين فوراً» عشان الصور والأغنية يترفعوا وتاخد رابط مباشر جاهز للواتساب في ثواني.</p>
           <button id="btnPreviewBuilderFull" type="button" class="px-4 py-2 rounded-xl bg-[#EFE4CE] hover:bg-[#E4D1AC] text-[#1F1A17] text-xs font-bold transition">
             معاينة بالحجم الكامل
           </button>
@@ -864,11 +944,20 @@
 
       <div class="bg-white rounded-3xl p-6 border border-[#E5D8C5] shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <h3 class="font-bold text-base">قائمة الضيوف (بتتحدث تلقائياً من معاينة الدعوة)</h3>
-          <button id="btnExportCsv" type="button" class="px-4 py-2 rounded-xl bg-[#1F1A17] hover:bg-[#332B26] text-white text-xs font-bold transition flex items-center gap-1.5">
-            <i data-lucide="file-spreadsheet" class="w-4 h-4 text-[#DFC07A]"></i>
-            <span>تصدير Excel (CSV)</span>
-          </button>
+          <div>
+            <h3 class="font-bold text-base">قائمة الضيوف (ردود أونلاين مباشرة من Supabase)</h3>
+            <p id="rsvpSyncStatus" class="text-[11px] text-[#6B615A] mt-0.5">اضغط «تحديث الردود» لجلب أحدث تأكيدات الضيوف من الدعوات المنشورة.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="rsvpSlugFilter" type="text" dir="ltr" placeholder="فلتر برابط الدعوة (اختياري)" class="rounded-xl border border-[#DFD4C4] bg-[#FAF7F2] px-3 py-1.5 text-xs font-num text-left focus:outline-none focus:border-[#B89146]" />
+            <button id="btnSyncRsvps" type="button" class="px-3.5 py-2 rounded-xl bg-[#1B4332] hover:bg-[#143326] text-white text-xs font-bold transition">
+              تحديث الردود ↻
+            </button>
+            <button id="btnExportCsv" type="button" class="px-4 py-2 rounded-xl bg-[#1F1A17] hover:bg-[#332B26] text-white text-xs font-bold transition flex items-center gap-1.5">
+              <i data-lucide="file-spreadsheet" class="w-4 h-4 text-[#DFC07A]"></i>
+              <span>تصدير Excel (CSV)</span>
+            </button>
+          </div>
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-right text-sm">
@@ -915,6 +1004,26 @@
         <div>
           <label for="setPriceVip" class="block text-xs font-bold text-[#5C5149] mb-1.5">سعر باقة VIP</label>
           <input id="setPriceVip" type="number" value="1100" class="w-full rounded-xl border border-[#DFD4C4] bg-[#FAF7F2] px-3.5 py-2.5 text-sm font-num" />
+        </div>
+      </div>
+      <div class="pt-4 border-t border-[#EDE4D7] space-y-3">
+        <div>
+          <h4 class="font-bold text-sm text-[#1F1A17]">إعدادات النشر الأونلاين (Supabase)</h4>
+          <p class="text-[11px] text-[#6B615A]">مربوطة وجاهزة بالفعل — متعدلهاش إلا لو غيرت مشروعك في Supabase.</p>
+        </div>
+        <div class="grid sm:grid-cols-2 gap-3">
+          <div>
+            <label for="setSupaUrl" class="block text-xs font-bold text-[#5C5149] mb-1">Supabase Project URL</label>
+            <input id="setSupaUrl" type="url" dir="ltr" value="https://oqyfwifjbfixdmdbkqhn.supabase.co" class="w-full rounded-xl border border-[#DFD4C4] bg-[#FAF7F2] px-3 py-2 text-xs font-num text-left" />
+          </div>
+          <div>
+            <label for="setSiteBaseUrl" class="block text-xs font-bold text-[#5C5149] mb-1">رابط موقعك الأساسي (GitHub Pages)</label>
+            <input id="setSiteBaseUrl" type="url" dir="ltr" value="https://beboayman333333-cpu.github.io/nemo/" class="w-full rounded-xl border border-[#DFD4C4] bg-[#FAF7F2] px-3 py-2 text-xs font-num text-left" />
+          </div>
+        </div>
+        <div>
+          <label for="setSupaKey" class="block text-xs font-bold text-[#5C5149] mb-1">Supabase Publishable / Anon Key</label>
+          <input id="setSupaKey" type="text" dir="ltr" value="sb_publishable_eq_-UiguyjOXSLQ4h79vFA_Szp1brCi" class="w-full rounded-xl border border-[#DFD4C4] bg-[#FAF7F2] px-3 py-2 text-xs font-num text-left" />
         </div>
       </div>
       <button id="btnSaveSettings" type="button" class="px-6 py-2.5 rounded-xl bg-[#B89146] hover:bg-[#947130] text-white text-sm font-bold transition shadow-sm">
@@ -980,7 +1089,7 @@
   <!-- Toast Notification -->
   <div id="toastContainer" class="fixed bottom-5 left-5 z-50 space-y-2 pointer-events-none"></div>
 
-  <footer class="bg-white border-t border-[#E8DFD1] py-8 mt-12">
+  <footer id="mainFooter" class="bg-white border-t border-[#E8DFD1] py-8 mt-12">
     <div class="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#6B615A]">
       <p><span id="footerBrandName" class="font-bold text-[#1F1A17] font-num">Nemo</span> — منصة دعوات الأفراح والخطوبة الإلكترونية</p>
       <p>جاهزة للتخصيص والإطلاق الفوري</p>
@@ -1386,6 +1495,13 @@
           pricePro: 650,
           priceVip: 1100
         },
+        supabase: {
+          url: 'https://oqyfwifjbfixdmdbkqhn.supabase.co',
+          key: 'sb_publishable_eq_-UiguyjOXSLQ4h79vFA_Szp1brCi',
+          siteBaseUrl: 'https://beboayman333333-cpu.github.io/nemo/'
+        },
+        activeGuestSlug: null,
+        lastPublishedUrl: '',
         builder: {
           templateId: 'paris-chef-romance',
           showChurch: true,
@@ -1395,9 +1511,11 @@
           showVenue: true,
           showRsvp: true,
           customVideoUrl: '',
+          customVideoFile: null,
           showGallery: true,
           galleryPhotos: [],
           customAudioDataUrl: '',
+          customAudioFile: null,
           customAudioName: '',
           showMusic: true,
           showVideo: false,
@@ -1426,6 +1544,8 @@
         if (savedSteps) state.completedSteps = JSON.parse(savedSteps);
         const savedBrand = localStorage.getItem('nemo_brand_cfg');
         if (savedBrand) Object.assign(state.brand, JSON.parse(savedBrand));
+        const savedSupa = localStorage.getItem('nemo_supa_cfg');
+        if (savedSupa) Object.assign(state.supabase, JSON.parse(savedSupa));
       } catch (e) { /* ignore storage errors in sandbox */ }
 
       // ---------- WEB AUDIO ROMANTIC SYNTH ----------
@@ -1772,8 +1892,11 @@
             const wish = (fd.get('wish') || '').toString().trim() || 'ألف مبروك!';
             const code = status === 'attending' ? 'NMO-' + Math.floor(1000 + Math.random() * 9000) : '—';
 
-            state.rsvps.unshift({ name, status, guests, code, wish });
+            state.rsvps.unshift({ name, status, guests, code, wish, inviteSlug: state.activeGuestSlug || '' });
             renderRsvpTable();
+            if (state.activeGuestSlug) {
+              saveOnlineRsvp(state.activeGuestSlug, { name, status, guests, code, wish });
+            }
 
             if (status === 'attending') {
               passBox.innerHTML = `
@@ -2277,6 +2400,9 @@
         document.getElementById('setPriceBasic').value = state.brand.priceBasic;
         document.getElementById('setPricePro').value = state.brand.pricePro;
         document.getElementById('setPriceVip').value = state.brand.priceVip;
+        document.getElementById('setSupaUrl').value = normalizeSupabaseUrl(state.supabase.url);
+        document.getElementById('setSupaKey').value = state.supabase.key;
+        document.getElementById('setSiteBaseUrl').value = state.supabase.siteBaseUrl;
         renderPricing();
       }
 
@@ -2528,6 +2654,7 @@
         reader.onload = () => {
           stopAllMusic();
           state.builder.customAudioDataUrl = reader.result;
+          state.builder.customAudioFile = file;
           state.builder.customAudioName = file.name;
           document.getElementById('bMusicStatus').textContent = 'تم تحميل الأغنية: ' + file.name;
           document.getElementById('bClearMusic').classList.remove('hidden');
@@ -2539,6 +2666,7 @@
       document.getElementById('bClearMusic').addEventListener('click', () => {
         stopAllMusic();
         state.builder.customAudioDataUrl = '';
+        state.builder.customAudioFile = null;
         state.builder.customAudioName = '';
         document.getElementById('bMusicUpload').value = '';
         document.getElementById('bMusicStatus').textContent = 'حالياً شغالة المزيكا الافتراضية — ارفع أغنية العرسان عشان تشتغل أول ما الدعوة تتفتح.';
@@ -2568,6 +2696,7 @@
           try { URL.revokeObjectURL(state.builder.customVideoUrl); } catch (err) {}
         }
         state.builder.customVideoUrl = URL.createObjectURL(file);
+        state.builder.customVideoFile = file;
         document.getElementById('bClearVideo').classList.remove('hidden');
         renderStorefrontPhone();
         renderBuilderPhone();
@@ -2578,6 +2707,7 @@
           try { URL.revokeObjectURL(state.builder.customVideoUrl); } catch (err) {}
         }
         state.builder.customVideoUrl = '';
+        state.builder.customVideoFile = null;
         document.getElementById('bVideoUpload').value = '';
         document.getElementById('bClearVideo').classList.add('hidden');
         renderStorefrontPhone();
@@ -2588,7 +2718,8 @@
       document.getElementById('btnDownloadInviteHtml').addEventListener('click', exportStandaloneInviteHtml);
       document.getElementById('btnCopyWaDelivery').addEventListener('click', () => {
         const d = state.builder;
-        const msg = `ألف مبروك يا ${d.groom} و ${d.bride}! 🎉\nدعوتكم الإلكترونية جاهزة للمعاينة الآن.\nلو حابين أي تعديل في الأسماء أو الموعد أو المزيكا ابعتولنا فوراً (متاح ليكم تعديلين مجانيين).\nمع تحيات فريق ${state.brand.name} ✨`;
+        const linkLine = state.lastPublishedUrl ? `\nرابط الدعوة المباشر:\n${state.lastPublishedUrl}\n` : '\n';
+        const msg = `ألف مبروك يا ${d.groom} و ${d.bride}! 🎉\nدعوتكم الإلكترونية جاهزة للمعاينة والإرسال الآن.${linkLine}لو حابين أي تعديل في الأسماء أو الموعد أو الأغنية ابعتولنا فوراً (متاح ليكم تعديلين مجانيين).\nمع تحيات فريق ${state.brand.name} ✨`;
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(msg).then(() => showToast('تم نسخ رسالة التسليم للواتساب!')).catch(() => fallbackCopy(msg));
         } else {
@@ -2626,9 +2757,16 @@
         state.brand.priceBasic = Math.max(50, Number(document.getElementById('setPriceBasic').value) || 350);
         state.brand.pricePro = Math.max(100, Number(document.getElementById('setPricePro').value) || 650);
         state.brand.priceVip = Math.max(150, Number(document.getElementById('setPriceVip').value) || 1100);
-        try { localStorage.setItem('nemo_brand_cfg', JSON.stringify(state.brand)); } catch (e) {}
+        state.supabase.url = normalizeSupabaseUrl(document.getElementById('setSupaUrl').value.trim()) || 'https://oqyfwifjbfixdmdbkqhn.supabase.co';
+        state.supabase.key = document.getElementById('setSupaKey').value.trim() || 'sb_publishable_eq_-UiguyjOXSLQ4h79vFA_Szp1brCi';
+        state.supabase.siteBaseUrl = document.getElementById('setSiteBaseUrl').value.trim() || 'https://beboayman333333-cpu.github.io/nemo/';
+        supabaseClientCache = null;
+        try {
+          localStorage.setItem('nemo_brand_cfg', JSON.stringify(state.brand));
+          localStorage.setItem('nemo_supa_cfg', JSON.stringify(state.supabase));
+        } catch (e) {}
         applyBrandUI();
-        showToast('تم حفظ وتطبيق إعدادات البراند على الموقع!');
+        showToast('تم حفظ وتطبيق إعدادات البراند و Supabase على الموقع!');
       });
 
       // Live ticking countdown updater (single guarded interval)
@@ -2661,19 +2799,413 @@
         sel.value = state.builder.templateId;
       }
 
+
+      // ---------- SUPABASE CLOUD INTEGRATION ----------
+      let supabaseClientCache = null;
+
+      function normalizeSupabaseUrl(raw) {
+        if (!raw) return '';
+        return raw.trim().replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '');
+      }
+
+      function getSupabaseClient() {
+        const url = normalizeSupabaseUrl(state.supabase.url);
+        const key = (state.supabase.key || '').trim();
+        if (!url || !key) return null;
+        if (!window.supabase || typeof window.supabase.createClient !== 'function') return null;
+        if (!supabaseClientCache) {
+          try {
+            supabaseClientCache = window.supabase.createClient(url, key);
+          } catch (e) {
+            return null;
+          }
+        }
+        return supabaseClientCache;
+      }
+
+      function buildSlug(rawInput, groom, bride) {
+        let base = (rawInput || '').trim().toLowerCase()
+          .replace(/[^a-z0-9-]+/g, '-')
+          .replace(/-+/g, '-')
+          .replace(/^-|-$/g, '');
+        if (!base) {
+          const engGroom = (groom || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+          const engBride = (bride || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+          if (engGroom && engBride) {
+            base = engGroom + '-' + engBride;
+          } else {
+            base = 'nemo-' + Date.now().toString(36).slice(-5) + '-' + Math.floor(100 + Math.random() * 900);
+          }
+        }
+        return base.slice(0, 60);
+      }
+
+      function getShareBaseUrl() {
+        try {
+          if (window.location.protocol === 'https:' && window.location.hostname && !window.location.hostname.includes('googleusercontent') && !window.location.hostname.includes('webcontainer')) {
+            return window.location.origin + window.location.pathname;
+          }
+        } catch (e) {}
+        return (state.supabase.siteBaseUrl || 'https://beboayman333333-cpu.github.io/nemo/').replace(/\?.*$/, '');
+      }
+
+      function dataUrlToBlob(dataUrl) {
+        const parts = dataUrl.split(',');
+        const mimeMatch = parts[0].match(/:(.*?);/);
+        const mime = mimeMatch ? mimeMatch[1] : 'application/octet-stream';
+        const bstr = atob(parts[1]);
+        let n = bstr.length;
+        const u8 = new Uint8Array(n);
+        while (n--) u8[n] = bstr.charCodeAt(n);
+        return new Blob([u8], { type: mime });
+      }
+
+      async function uploadMediaBlob(sb, path, blob, contentType) {
+        const { error } = await sb.storage.from('nemo-media').upload(path, blob, {
+          upsert: true,
+          contentType: contentType || blob.type || 'application/octet-stream'
+        });
+        if (error) throw error;
+        const { data } = sb.storage.from('nemo-media').getPublicUrl(path);
+        return data && data.publicUrl ? data.publicUrl : '';
+      }
+
+      async function publishInvitationOnline() {
+        const sb = getSupabaseClient();
+        if (!sb) {
+          showToast('تعذّر الاتصال بـ Supabase — تأكد من الإنترنت وإعدادات الرابط والمفتاح.');
+          return;
+        }
+        const btnTop = document.getElementById('btnPublishOnline');
+        const btnTopLabel = document.getElementById('btnPublishOnlineLabel');
+        const btnInline = document.getElementById('btnPublishOnlineInline');
+        const origTop = btnTopLabel.textContent;
+        const origInline = btnInline.textContent;
+
+        btnTop.disabled = true;
+        btnInline.disabled = true;
+        btnTopLabel.textContent = 'جاري الرفع والنشر...';
+        btnInline.textContent = 'جاري النشر...';
+
+        try {
+          const d = state.builder;
+          const slugInput = document.getElementById('bSlug');
+          const slug = buildSlug(slugInput.value, d.groom, d.bride);
+          slugInput.value = slug;
+          const ts = Date.now().toString(36);
+
+          // 1. Upload Gallery Photos (compressed JPEG)
+          const uploadedPhotos = [];
+          if (d.showGallery && Array.isArray(d.galleryPhotos) && d.galleryPhotos.length) {
+            for (let i = 0; i < d.galleryPhotos.length; i++) {
+              const src = d.galleryPhotos[i];
+              if (src.startsWith('http://') || src.startsWith('https://')) {
+                uploadedPhotos.push(src);
+              } else if (src.startsWith('data:')) {
+                btnTopLabel.textContent = `جاري رفع الصور (${i + 1}/${d.galleryPhotos.length})...`;
+                const blob = dataUrlToBlob(src);
+                const pubUrl = await uploadMediaBlob(sb, `invites/${slug}/photo-${i + 1}-${ts}.jpg`, blob, 'image/jpeg');
+                if (pubUrl) uploadedPhotos.push(pubUrl);
+              }
+            }
+          }
+
+          // 2. Upload Custom Song (if enabled & uploaded)
+          let uploadedAudioUrl = '';
+          if (d.showMusic && (d.customAudioFile || (d.customAudioDataUrl && d.customAudioDataUrl.startsWith('data:')))) {
+            btnTopLabel.textContent = 'جاري رفع أغنية العرسان...';
+            const audioBlob = d.customAudioFile || dataUrlToBlob(d.customAudioDataUrl);
+            if (audioBlob.size > 48 * 1024 * 1024) {
+              throw new Error('حجم الأغنية أكبر من 48 ميجا — اختر ملف MP3 أصغر.');
+            }
+            const extMatch = (d.customAudioName || 'song.mp3').match(/\.([a-z0-9]+)$/i);
+            const ext = extMatch ? extMatch[1].toLowerCase() : 'mp3';
+            uploadedAudioUrl = await uploadMediaBlob(sb, `invites/${slug}/song-${ts}.${ext}`, audioBlob, audioBlob.type || 'audio/mpeg');
+          } else if (d.showMusic && d.customAudioDataUrl && d.customAudioDataUrl.startsWith('http')) {
+            uploadedAudioUrl = d.customAudioDataUrl;
+          }
+
+          // 3. Upload Custom Video Background (if enabled & uploaded)
+          let uploadedVideoUrl = '';
+          if (d.showVideo && d.customVideoFile) {
+            btnTopLabel.textContent = 'جاري رفع فيديو الخلفية...';
+            if (d.customVideoFile.size > 48 * 1024 * 1024) {
+              throw new Error('حجم الفيديو أكبر من 48 ميجا — استخدم فيديو أقصر أو مضغوط.');
+            }
+            const vExtMatch = (d.customVideoFile.name || 'bg.mp4').match(/\.([a-z0-9]+)$/i);
+            const vExt = vExtMatch ? vExtMatch[1].toLowerCase() : 'mp4';
+            uploadedVideoUrl = await uploadMediaBlob(sb, `invites/${slug}/video-${ts}.${vExt}`, d.customVideoFile, d.customVideoFile.type || 'video/mp4');
+          }
+
+          // 4. Save Invitation Payload in public.invitations
+          btnTopLabel.textContent = 'جاري حفظ الدعوة أونلاين...';
+          const payload = {
+            templateId: d.templateId,
+            eventType: d.eventType,
+            groom: d.groom,
+            bride: d.bride,
+            date: d.date,
+            time: d.time,
+            showChurch: d.showChurch !== false,
+            church: d.church,
+            churchTime: d.churchTime,
+            churchMapUrl: d.churchMapUrl,
+            showVenue: d.showVenue !== false,
+            venue: d.venue,
+            mapUrl: d.mapUrl,
+            showGallery: d.showGallery !== false,
+            galleryFit: d.galleryFit || 'smart-cover',
+            galleryPhotos: uploadedPhotos,
+            showMusic: d.showMusic !== false,
+            customAudioDataUrl: uploadedAudioUrl,
+            customAudioName: d.customAudioName || '',
+            showVideo: d.showVideo === true && Boolean(uploadedVideoUrl),
+            customVideoUrl: uploadedVideoUrl,
+            showRsvp: d.showRsvp !== false,
+            quote: d.quote,
+            note: d.note,
+            brandName: state.brand.name
+          };
+
+          const { error: dbErr } = await sb
+            .from('invitations')
+            .upsert({ slug, data: payload, updated_at: new Date().toISOString() }, { onConflict: 'slug' });
+          if (dbErr) throw dbErr;
+
+          const liveUrl = getShareBaseUrl() + '?invite=' + encodeURIComponent(slug);
+          state.lastPublishedUrl = liveUrl;
+          document.getElementById('publishedLinkInput').value = liveUrl;
+          document.getElementById('btnOpenPublishedLink').href = liveUrl;
+          document.getElementById('publishedTimeBadge').textContent = 'تم النشر الآن';
+          document.getElementById('publishedResultBox').classList.remove('hidden');
+          showToast('تم نشر الدعوة أونلاين بنجاح! الرابط جاهز للإرسال 🚀');
+        } catch (err) {
+          console.error('Supabase publish error:', err);
+          showToast('حصل خطأ أثناء النشر: ' + (err && err.message ? err.message : 'تأكد من تشغيل كود SQL في Supabase'));
+        } finally {
+          btnTop.disabled = false;
+          btnInline.disabled = false;
+          btnTopLabel.textContent = origTop;
+          btnInline.textContent = origInline;
+        }
+      }
+
+      async function saveOnlineRsvp(slug, entry) {
+        const sb = getSupabaseClient();
+        if (!sb) return;
+        try {
+          await sb.from('rsvps').insert({
+            invite_slug: slug,
+            guest_name: entry.name,
+            guests_count: entry.guests,
+            status: entry.status,
+            note: (entry.code && entry.code !== '—' ? `[${entry.code}] ` : '') + (entry.wish || '')
+          });
+        } catch (err) {
+          console.error('Online RSVP save error:', err);
+        }
+      }
+
+      async function syncOnlineRsvps() {
+        const sb = getSupabaseClient();
+        const statusEl = document.getElementById('rsvpSyncStatus');
+        if (!sb) {
+          if (statusEl) statusEl.textContent = 'غير متصل بـ Supabase حالياً — يتم عرض البيانات المحلية.';
+          return;
+        }
+        const filterSlug = (document.getElementById('rsvpSlugFilter')?.value || '').trim().toLowerCase();
+        if (statusEl) statusEl.textContent = 'جاري جلب الردود من Supabase...';
+        try {
+          let query = sb.from('rsvps').select('*').order('created_at', { ascending: false }).limit(200);
+          if (filterSlug) query = query.eq('invite_slug', filterSlug);
+          const { data, error } = await query;
+          if (error) throw error;
+          if (Array.isArray(data) && data.length > 0) {
+            state.rsvps = data.map(row => {
+              const rawNote = row.note || '';
+              const codeMatch = rawNote.match(/^\[(NMO-\d+)\]\s*/);
+              const code = codeMatch ? codeMatch[1] : (row.status === 'attending' ? 'ONLINE' : '—');
+              const wish = codeMatch ? rawNote.replace(/^\[(NMO-\d+)\]\s*/, '') : rawNote;
+              return {
+                name: row.guest_name + (row.invite_slug && !filterSlug ? ' (' + row.invite_slug + ')' : ''),
+                status: row.status,
+                guests: row.guests_count || 0,
+                code,
+                wish: wish || '—'
+              };
+            });
+            renderRsvpTable();
+            if (statusEl) statusEl.textContent = `تم تحديث ${data.length} رد أونلاين من Supabase بنجاح.`;
+          } else {
+            if (statusEl) statusEl.textContent = filterSlug ? `لا توجد ردود مسجلة بعد للدعوة (${filterSlug}).` : 'لا توجد ردود أونلاين مسجلة بعد — بمجرد ما أي ضيف يؤكد حضوره هيظهر هنا فوراً.';
+          }
+        } catch (err) {
+          console.error('Sync RSVPs error:', err);
+          if (statusEl) statusEl.textContent = 'تعذّر جلب الردود حالياً — تأكد من الاتصال بالإنترنت.';
+        }
+      }
+
+      // Guest Mode Audio Player
+      let guestAudioPlayer = null;
+      let guestMusicPlaying = false;
+      function toggleGuestMusic(audioUrl) {
+        const labelEl = document.getElementById('guestMusicLabel');
+        if (guestMusicPlaying) {
+          clearInterval(musicInterval);
+          musicInterval = null;
+          if (guestAudioPlayer) { try { guestAudioPlayer.pause(); } catch (e) {} }
+          guestMusicPlaying = false;
+          if (labelEl) labelEl.textContent = 'تشغيل الأغنية';
+          return;
+        }
+        if (audioUrl) {
+          try {
+            if (!guestAudioPlayer || guestAudioPlayer.src !== audioUrl) {
+              guestAudioPlayer = new Audio(audioUrl);
+              guestAudioPlayer.loop = true;
+            }
+            guestAudioPlayer.play().then(() => {
+              guestMusicPlaying = true;
+              if (labelEl) labelEl.textContent = 'إيقاف الأغنية';
+            }).catch(() => {});
+            return;
+          } catch (e) {}
+        }
+        try {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (!audioCtx) audioCtx = new AudioContextClass();
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          guestMusicPlaying = true;
+          if (labelEl) labelEl.textContent = 'إيقاف المزيكا';
+          playGentleNote(NOTES[noteIdx % NOTES.length]);
+          noteIdx++;
+          clearInterval(musicInterval);
+          musicInterval = setInterval(() => {
+            playGentleNote(NOTES[noteIdx % NOTES.length]);
+            noteIdx++;
+          }, 520);
+        } catch (e) {}
+      }
+
+      async function bootGuestMode(inviteSlug) {
+        state.activeGuestSlug = inviteSlug;
+        document.getElementById('mainHeader').classList.add('hidden');
+        document.getElementById('mainFooter').classList.add('hidden');
+        document.getElementById('view-storefront').classList.add('hidden');
+        document.getElementById('view-builder').classList.add('hidden');
+        document.getElementById('view-admin').classList.add('hidden');
+        document.getElementById('view-guest').classList.remove('hidden');
+
+        document.getElementById('btnGuestGoHome').addEventListener('click', () => {
+          window.location.href = getShareBaseUrl();
+        });
+
+        const sb = getSupabaseClient();
+        if (!sb) {
+          document.getElementById('guestLoading').classList.add('hidden');
+          document.getElementById('guestError').classList.remove('hidden');
+          return;
+        }
+
+        try {
+          const { data, error } = await sb
+            .from('invitations')
+            .select('data')
+            .eq('slug', inviteSlug)
+            .maybeSingle();
+
+          if (error || !data || !data.data) {
+            document.getElementById('guestLoading').classList.add('hidden');
+            document.getElementById('guestError').classList.remove('hidden');
+            return;
+          }
+
+          const inv = data.data;
+          const tpl = getTemplate(inv.templateId || 'paris-chef-romance');
+          document.title = `دعوة ${inv.groom || ''} و ${inv.bride || ''} — ${inv.brandName || state.brand.name}`;
+          document.body.style.background = tpl.bg;
+
+          document.getElementById('guestEnvType').textContent = inv.eventType || 'دعوة خاصة';
+          document.getElementById('guestEnvNames').textContent = `${inv.groom || ''} & ${inv.bride || ''}`;
+          document.getElementById('guestEnvDate').textContent = inv.date || '';
+
+          const container = document.getElementById('guestInviteContainer');
+          container.innerHTML = buildInvitationMarkup(inv, 'guest');
+          attachInviteHandlers(container, inv);
+
+          const musicBtn = document.getElementById('btnGuestMusic');
+          if (inv.showMusic !== false) {
+            musicBtn.classList.remove('hidden');
+            musicBtn.addEventListener('click', () => toggleGuestMusic(inv.customAudioDataUrl || ''));
+          }
+
+          document.getElementById('btnOpenGuestEnvelope').addEventListener('click', () => {
+            const env = document.getElementById('guestEnvelope');
+            env.style.opacity = '0';
+            setTimeout(() => env.classList.add('hidden'), 650);
+            if (typeof confetti === 'function') {
+              confetti({ particleCount: 70, spread: 70, origin: { y: 0.6 }, colors: ['#B89146', '#DFC07A', '#FAF7F2'] });
+            }
+            if (inv.showMusic !== false && !guestMusicPlaying) {
+              toggleGuestMusic(inv.customAudioDataUrl || '');
+            }
+          });
+
+          document.getElementById('guestLoading').classList.add('hidden');
+          document.getElementById('guestStage').classList.remove('hidden');
+          startCountdownLoop();
+          if (window.lucide && typeof window.lucide.createIcons === 'function') {
+            window.lucide.createIcons();
+          }
+        } catch (err) {
+          console.error('Guest mode load error:', err);
+          document.getElementById('guestLoading').classList.add('hidden');
+          document.getElementById('guestError').classList.remove('hidden');
+        }
+      }
+
+      // Bind Online Publish & Sync Controls
+      document.getElementById('btnPublishOnline').addEventListener('click', publishInvitationOnline);
+      document.getElementById('btnPublishOnlineInline').addEventListener('click', publishInvitationOnline);
+      document.getElementById('btnCopyPublishedLink').addEventListener('click', () => {
+        const url = document.getElementById('publishedLinkInput').value;
+        if (!url) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(() => showToast('تم نسخ رابط الدعوة المباشر!')).catch(() => fallbackCopy(url));
+        } else {
+          fallbackCopy(url);
+        }
+      });
+      document.getElementById('btnSharePublishedWa').addEventListener('click', () => {
+        const url = document.getElementById('publishedLinkInput').value;
+        if (!url) return;
+        const d = state.builder;
+        const msg = `تتشرف عائلتا ${d.groom} و ${d.bride} بدعوتكم لحضور ${d.eventType} 💍✨\nافتحوا الدعوة الإلكترونية من الرابط ده:\n${url}`;
+        window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank', 'noopener');
+      });
+      document.getElementById('btnSyncRsvps').addEventListener('click', syncOnlineRsvps);
+      document.getElementById('rsvpSlugFilter').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); syncOnlineRsvps(); }
+      });
+
       // ---------- INIT ----------
-      populateBuilderTemplates();
-      applyBrandUI();
-      renderTemplateCards();
-      renderStorefrontPhone();
-      renderBuilderPhone();
-      renderFaqs();
-      renderRoadmap();
-      updateCalculator();
-      renderRsvpTable();
-      startCountdownLoop();
-      if (window.lucide && typeof window.lucide.createIcons === 'function') {
-        window.lucide.createIcons();
+      const urlInviteSlug = new URLSearchParams(window.location.search).get('invite');
+      if (urlInviteSlug && urlInviteSlug.trim()) {
+        bootGuestMode(urlInviteSlug.trim());
+      } else {
+        populateBuilderTemplates();
+        applyBrandUI();
+        renderTemplateCards();
+        renderStorefrontPhone();
+        renderBuilderPhone();
+        renderFaqs();
+        renderRoadmap();
+        updateCalculator();
+        renderRsvpTable();
+        startCountdownLoop();
+        if (window.lucide && typeof window.lucide.createIcons === 'function') {
+          window.lucide.createIcons();
+        }
       }
     })();
   </script>
